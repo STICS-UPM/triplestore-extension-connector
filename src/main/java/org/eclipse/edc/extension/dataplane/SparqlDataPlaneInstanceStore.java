@@ -168,11 +168,11 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
 
         try {
             var json = typeManager.writeValueAsString(entity);
-            var jsonEscaped = store.escapeLiteral(json);
 
+            // internalUpsertLease escapes the JSON itself (FN-9).
             store.internalUpsertLease(
                     id,
-                    jsonEscaped,
+                    json,
                     entity.getState(),
                     entity.getStateTimestamp(),
                     null // no participantContextId here

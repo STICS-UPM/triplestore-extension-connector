@@ -46,12 +46,19 @@ public class SparqlStoreLease<T> extends AbstractSparqlStore<T> {
         return QueryBuilder.metaSubject(namedGraphIri, ensureIsIRI(entityId));
     }
 
+    /**
+     * Writes an entity with its index and lease fields.
+     *
+     * @param json the entity's JSON as the TypeManager writes it, not escaped: it is escaped here
+     *             for the SPARQL literal (FN-9), so callers cannot forget it or do it twice.
+     */
     public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId) {
         var entitySubject = ensureIsIRI(entityId);// TODO: write code to ensure this is a valid IRI
         var stateValue = String.valueOf(state);
         String participantContext = sparqlString((Optional.ofNullable(participantContextId).orElse("")));
+        var jsonEscaped = sparqlString(json);
 
-        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, json);
+        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, jsonEscaped);
         this.monitor.info("AbstractSparqlStoreLease (internalUpsertLease): "+query);
         this.sparqlClient.sparqlUpdate(query);
     }
