@@ -14,6 +14,7 @@ import org.eclipse.edc.spi.types.TypeManager;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -37,6 +38,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
 
     private final Duration leaseDuration;
     private final String leaseOwner;
+    private final Clock clock;
 
     public SparqlDataPlaneInstanceStore(ISparqlClient sparqlClient,
                                         TypeManager typeManager,
@@ -45,7 +47,9 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
                                         String baseNsIri,
                                         SparqlLeaseManager leaseManager,
                                         Duration leaseDuration,
-                                        String leaseOwner) {
+                                        String leaseOwner,
+                                        Clock clock) {
+        this.clock = Objects.requireNonNull(clock);
         this.typeManager = Objects.requireNonNull(typeManager);
         this.monitor = Objects.requireNonNull(monitor);
         this.leaseManager = Objects.requireNonNull(leaseManager);
@@ -73,7 +77,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
         }
 
         try {
-            var existing = store.findById(instanceId, DataPlaneInstance.class);
+            var existing = withClock(store.findById(instanceId, DataPlaneInstance.class));
             if (existing == null) {
                 return notFound("DataPlaneInstance not found: " + instanceId);
             }
@@ -92,7 +96,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
     @Override
     public Stream<DataPlaneInstance> getAll() {
         var qs = QuerySpec.Builder.newInstance().build();
-        return store.findAll(qs, DataPlaneInstance.class);
+        return store.findAll(qs, DataPlaneInstance.class).map(this::withClock);
     }
 
     // -------------------------------------------------------------------------
@@ -104,7 +108,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
         if (id == null || id.isBlank()) {
             return null;
         }
-        return store.findById(id, DataPlaneInstance.class);
+        return withClock(store.findById(id, DataPlaneInstance.class));
     }
 
     @Override
@@ -128,7 +132,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
         );
 
         return leasedIds.stream()
-                .map(id -> store.findById(id, DataPlaneInstance.class))
+                .map(id -> withClock(store.findById(id, DataPlaneInstance.class)))
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -139,7 +143,7 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
             return generalError("id must not be null/blank");
         }
 
-        var entity = store.findById(id, DataPlaneInstance.class);
+        var entity = withClock(store.findById(id, DataPlaneInstance.class));
         if (entity == null) {
             return notFound("DataPlaneInstance not found: " + id);
         }
@@ -181,6 +185,14 @@ public class SparqlDataPlaneInstanceStore implements DataPlaneInstanceStore {
             //throw new RuntimeException("Failed to save DataPlaneInstance %s: %s".formatted(id, e.getMessage()), e);
             return StoreResult.generalError("Failed to save DataPlaneInstance %s: %s".formatted(id, e.getMessage()));
         }
+    }
+
+    /**
+     * The clock is not part of the JSON serialization, so an instance read from the triplestore
+     * has none and fails on its first state transition. Rebuild it with the runtime clock.
+     */
+    private DataPlaneInstance withClock(DataPlaneInstance instance) {
+        return instance == null ? null : instance.toBuilder().clock(clock).build();
     }
 
     private Integer extractState(Criterion... criteria) {
