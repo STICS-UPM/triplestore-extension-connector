@@ -56,12 +56,19 @@ public abstract class AbstractSparqlStore<T> {
         return typeManager.readValue(json, clazz);
     }
 
+    /**
+     * Escapes a value for a SPARQL string literal between double quotes (SPARQL 1.1 grammar,
+     * STRING_LITERAL2 and ECHAR): each backslash first, one to two, so the escapes added
+     * afterwards are not doubled; then the quote, and the line breaks and tab, which a literal
+     * may not contain raw. A JSON value written by Jackson keeps its own escapes (\" for a quote
+     * inside a string, \\ for a backslash), so after this it reads back as the same JSON.
+     */
     protected String escapeStringForQuery(String value) {
-        return value.replace("\\\\", "\\\\\\\\")
+        return value.replace("\\", "\\\\")
                 .replace("\"", "\\\"")
-                .replace("\n", "\\\\n")
-                .replace("\r", "\\\\r")
-                .replace("\t", "\\\\t");
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 
     /** Validation **/
