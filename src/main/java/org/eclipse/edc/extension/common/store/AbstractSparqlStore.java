@@ -6,8 +6,8 @@ import org.eclipse.edc.spi.monitor.Monitor;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.types.TypeManager;
 
-import java.net.MalformedURLException;
-import java.net.URL;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -72,20 +72,30 @@ public abstract class AbstractSparqlStore<T> {
         }
     }
 
+    /**
+     * Returns the IRI for an entity id. An id that is already an absolute IRI (it has a scheme,
+     * e.g. http:, https: or urn:) is returned as is; an id without ':' is prefixed with the base
+     * namespace. Any other id is rejected.
+     */
     protected String isValidURI(String id){
-        String result = id;
-        try {
-            new URL(id);
-        } catch (MalformedURLException e) {
-            monitor.info("Invalid entity id '" + id + "'", e);
-            if(!id.contains(":")) {
-                // TODO: Fix URI, for instance encode id if its not a valid URI
-                result =  baseNsIri + id;
-            }else{
-                throw new RuntimeException("Invalid entity id '" + id + "'");
-            }
+        if (isAbsoluteIri(id)) {
+            return id;
         }
-        return result;
+        if (!id.contains(":")) {
+            // TODO: Fix URI, for instance encode id if its not a valid URI
+            String result = baseNsIri + id;
+            monitor.debug("Entity id '" + id + "' is not an IRI; using '" + result + "'");
+            return result;
+        }
+        throw new RuntimeException("Invalid entity id '" + id + "'");
+    }
+
+    private static boolean isAbsoluteIri(String id) {
+        try {
+            return new URI(id).isAbsolute();
+        } catch (URISyntaxException e) {
+            return false;
+        }
     }
 
     /**
