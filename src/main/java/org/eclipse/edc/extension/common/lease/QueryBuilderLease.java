@@ -4,6 +4,7 @@ import org.eclipse.edc.extension.common.store.QueryBuilder;
 import org.eclipse.edc.extension.common.store.StoreEntity;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 
 public class QueryBuilderLease {
@@ -22,6 +23,27 @@ public class QueryBuilderLease {
                                     String timestamp,
                                     String participantContext,
                                     String jsonEscaped) {
+        return updateEntityLease(namedGraphIri, entitySubject, stateValue, timestamp, participantContext, jsonEscaped, Map.of());
+    }
+
+    /**
+     * As above, plus extra index fields written as edc:&lt;name&gt; "&lt;value&gt;" on the meta-subject,
+     * so the lease query can filter on them (FN-8: type and pending of negotiations and transfers).
+     *
+     * @param indexFields field names (plain local names) to values already escaped for a SPARQL literal
+     */
+    public String updateEntityLease(String namedGraphIri,
+                                    String entitySubject,
+                                    String stateValue,
+                                    String timestamp,
+                                    String participantContext,
+                                    String jsonEscaped,
+                                    Map<String, String> indexFields) {
+
+        var extraTriples = new StringBuilder();
+        indexFields.forEach((name, value) -> extraTriples
+                .append("    edc:").append(SparqlLeaseManager.checkFieldName(name))
+                .append(" \"").append(value).append("\" ;\n"));
 
         var hasPc = participantContext != null && !participantContext.isBlank();
         // Same layout as QueryBuilder (plan decision D52): the meta-subject holds the index fields,
@@ -42,6 +64,7 @@ public class QueryBuilderLease {
                 + "    edc:state \"" + stateValue + "\" ;\n"
                 + "    edc:stateTimestamp \"" + timestamp + "\"^^xsd:long ;\n"
                 + pcTriple
+                + extraTriples
                 + "    edc:json11Serialization \"" + jsonEscaped + "\" .\n"
                 + "  }\n"
                 + "}\n"

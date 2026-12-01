@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -120,10 +121,12 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
 
         // Acquire leases per state; token-based leasing in SparqlLeaseManager.
         var leasedIds = Stream.<String>empty();
+        var matchFields = SparqlLeaseManager.indexedCriteria(criteria);
         for (var s : states) {
             var idsForState = leaseManager.acquireByState(
                     leaseGraphIri,
-                    stateIri(s),  // IMPORTANT: acquireByState expects the state as a STRING literal
+                    String.valueOf(s),  // stored as edc:state "N" (FN-8)
+                    matchFields,
                     max,
                     leaseOwner(),
                     leaseDuration
@@ -139,8 +142,9 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                 .toList();
     }
 
-    private String stateIri(int state) {
-        return "https://w3id.org/edc/state/" + state;
+    /** Index fields the lease query filters on: EDC passes type and pending to nextNotLeased (FN-8). */
+    private static Map<String, String> indexFields(ContractNegotiation entity) {
+        return Map.of("type", entity.getType().name(), "pending", String.valueOf(entity.isPending()));
     }
 
     @Override
@@ -179,7 +183,8 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                     json,
                     entity.getState(),
                     entity.getStateTimestamp(),
-                    ""
+                    "",
+                    indexFields(entity)
             );
 
             // Persist agreement if present (stored by agreement id)

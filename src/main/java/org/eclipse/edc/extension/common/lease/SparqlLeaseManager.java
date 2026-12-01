@@ -5,10 +5,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
+import org.eclipse.edc.spi.query.Criterion;
 import org.eclipse.edc.extension.common.sparql.SparqlResultsJson;
 
 /**
@@ -43,6 +48,20 @@ public class SparqlLeaseManager {
      * @return list of edc:id values that were leased by this call
      */
     public List<String> acquireByState(String indexGraphIri, String stateValue, int limit, String owner, Duration leaseDuration) {
+        return acquireByState(indexGraphIri, stateValue, Map.of(), limit, owner, leaseDuration);
+    }
+
+    /**
+     * As above, but only entities whose index fields also match {@code matchFields}
+     * (edc:&lt;name&gt; "&lt;value&gt;", exact string match). Used for the type and pending criteria
+     * that EDC's state machines pass to nextNotLeased (FN-8).
+     */
+    public List<String> acquireByState(String indexGraphIri, String stateValue, Map<String, String> matchFields,
+                                       int limit, String owner, Duration leaseDuration) {
+        var matchTriples = new StringBuilder();
+        matchFields.forEach((name, value) -> matchTriples
+                .append("           ?s edc:").append(checkFieldName(name))
+                .append(" \"").append(escape(value)).append("\" .\n"));
         var token = UUID.randomUUID().toString();
         var until = Instant.now(clock).plus(leaseDuration);
         var untilLex = DateTimeFormatter.ISO_INSTANT.format(until);
@@ -70,7 +89,8 @@ public class SparqlLeaseManager {
                         "  {\n" +
                         "    SELECT ?s WHERE {\n" +
                         "      GRAPH <" + indexGraphIri + "> {\n" +
-                        "           ?s edc:state \"" + stateValue + "\" . \n" +
+                        "           ?s edc:state \"" + escape(stateValue) + "\" . \n" +
+                        matchTriples +
                         "           OPTIONAL { ?s edc:stateTimestamp ?ts } \n"+
                         "           OPTIONAL { ?s edc:leaseUntil ?lu }\n" +
                         "           FILTER (!BOUND(?lu) || ?lu < NOW())\n" +
@@ -250,6 +270,41 @@ public class SparqlLeaseManager {
 
         var json = sparql.sparqlSelect(select);
         return SparqlResultsJson.allBindingValues(json, "id");
+    }
+
+    /** Criteria besides state that EDC's state machines pass to nextNotLeased and that the stores index. */
+    public static final Set<String> INDEXED_CRITERIA = Set.of("type", "pending");
+
+    /**
+     * The "=" criteria on indexed fields (type, pending) as field name to value, e.g. type=CONSUMER,
+     * pending=false (AbstractContractNegotiationManager.java:58, TransferProcessManagerImpl.java:603-613).
+     * Other criteria are not supported here and are ignored, as before.
+     */
+    public static Map<String, String> indexedCriteria(Criterion... criteria) {
+        var fields = new LinkedHashMap<String, String>();
+        if (criteria == null) {
+            return fields;
+        }
+        for (var c : criteria) {
+            if (c == null || c.getOperandRight() == null || !"=".equals(c.getOperator())) {
+                continue;
+            }
+            var name = String.valueOf(c.getOperandLeft());
+            if (INDEXED_CRITERIA.contains(name)) {
+                fields.put(name, String.valueOf(c.getOperandRight()));
+            }
+        }
+        return fields;
+    }
+
+    private static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]*");
+
+    /** Index field names become edc:&lt;name&gt; in a query, so only plain local names are allowed. */
+    static String checkFieldName(String name) {
+        if (name == null || !FIELD_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("Invalid index field name: " + name);
+        }
+        return name;
     }
 
     private static String escape(String s) {

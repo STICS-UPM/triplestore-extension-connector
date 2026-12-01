@@ -12,7 +12,9 @@ import org.eclipse.edc.spi.types.TypeManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -53,12 +55,23 @@ public class SparqlStoreLease<T> extends AbstractSparqlStore<T> {
      *             for the SPARQL literal (FN-9), so callers cannot forget it or do it twice.
      */
     public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId) {
+        internalUpsertLease(entityId, json, state, stateTimestamp, participantContextId, Map.of());
+    }
+
+    /**
+     * As above, plus extra index fields (plain local names to raw values, escaped here) that the
+     * lease query can filter on, e.g. type and pending (FN-8).
+     */
+    public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId,
+                                    Map<String, String> indexFields) {
+        var escapedFields = new LinkedHashMap<String, String>();
+        indexFields.forEach((name, value) -> escapedFields.put(name, sparqlString(value)));
         var entitySubject = ensureIsIRI(entityId);// TODO: write code to ensure this is a valid IRI
         var stateValue = String.valueOf(state);
         String participantContext = sparqlString((Optional.ofNullable(participantContextId).orElse("")));
         var jsonEscaped = sparqlString(json);
 
-        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, jsonEscaped);
+        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, jsonEscaped, escapedFields);
         this.monitor.info("AbstractSparqlStoreLease (internalUpsertLease): "+query);
         this.sparqlClient.sparqlUpdate(query);
     }

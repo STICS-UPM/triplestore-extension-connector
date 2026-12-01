@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -62,7 +63,8 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
                     json,
                     entity.getState(),
                     entity.getStateTimestamp(),
-                    ""
+                    "",
+                    indexFields(entity)
             );
 
             // SQL stores typically break lease after persisting processed state
@@ -111,10 +113,12 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
         }
 
         Stream<String> leasedIds = Stream.empty();
+        var matchFields = SparqlLeaseManager.indexedCriteria(criteria);
         for (var s : states) {
             var idsForState = leaseManager.acquireByState(
                     leaseGraphIri,
-                    stateIri(s),      // IMPORTANT: this matches your semantic state approach
+                    String.valueOf(s),  // stored as edc:state "N" (FN-8)
+                    matchFields,
                     max,
                     leaseOwner(),
                     leaseDuration
@@ -147,8 +151,9 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
         return (leaseOwner != null && !leaseOwner.isBlank()) ? leaseOwner : "edc-runtime";
     }
 
-    private String stateIri(int state) {
-        return "https://w3id.org/edc/state/" + state;
+    /** Index fields the lease query filters on: EDC passes type and pending to nextNotLeased (FN-8). */
+    private static Map<String, String> indexFields(TransferProcess entity) {
+        return Map.of("type", entity.getType().name(), "pending", String.valueOf(entity.isPending()));
     }
 
     private static int[] extractStates(Criterion... criteria) {
