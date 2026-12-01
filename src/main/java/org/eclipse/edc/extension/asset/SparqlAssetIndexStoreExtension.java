@@ -2,6 +2,7 @@ package org.eclipse.edc.extension.asset;
 
 
 import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
+import org.eclipse.edc.connector.controlplane.asset.spi.index.DataAddressResolver;
 import org.eclipse.edc.extension.common.sparql.StreamlineClientBuilder;
 import org.eclipse.edc.runtime.metamodel.annotation.Extension;
 import org.eclipse.edc.runtime.metamodel.annotation.Inject;
@@ -12,7 +13,9 @@ import org.eclipse.edc.spi.system.ServiceExtensionContext;
 import org.eclipse.edc.spi.types.TypeManager;
 
 @Extension("SPARQL AssetIndex")
-@Provides(AssetIndex.class)
+// FN-21: also the DataAddressResolver, as the SQL asset index does (SqlAssetIndexServiceExtension,
+// EDC 0.15.1); otherwise the runtime keeps the empty in-memory default and every transfer fails.
+@Provides({ AssetIndex.class, DataAddressResolver.class })
 public class SparqlAssetIndexStoreExtension implements ServiceExtension {
 
     @Inject
@@ -39,6 +42,8 @@ public class SparqlAssetIndexStoreExtension implements ServiceExtension {
         monitor.info("Using SPARQL AssetIndex (graph=" + graphIri + ")");
         monitor.info("Using SPARQL AssetIndex (uri=" + assetBaseIri + ")");
 
-        context.registerService(AssetIndex.class, new SparqlAssetIndexStore(sparql, typeManager, graphIri, assetBaseIri, monitor));
+        var store = new SparqlAssetIndexStore(sparql, typeManager, graphIri, assetBaseIri, monitor);
+        context.registerService(AssetIndex.class, store);
+        context.registerService(DataAddressResolver.class, store);
     }
 }

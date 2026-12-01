@@ -102,8 +102,9 @@ public class SparqlAssetIndexStore extends AbstractSparqlStore<Asset> implements
 
     @Override
     public DataAddress resolveForAsset(String assetId) {
+        // null for an unknown asset, as EDC's InMemoryAssetIndex does (FN-21)
         Asset asset = internalFindById(assetId, Asset.class);
-        return asset.getDataAddress();
+        return asset != null ? asset.getDataAddress() : null;
     }
 
     @Override
