@@ -14,6 +14,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,6 +23,9 @@ import java.util.stream.Stream;
 import static org.eclipse.edc.spi.result.StoreResult.*;
 
 public class SparqlTransferProcessStore implements TransferProcessStore {
+
+    /** Index field holding the correlation id on the meta-subject (FN-13). */
+    private static final String CORRELATION_ID = "correlationId";
 
     private final SparqlStoreLease<TransferProcess> transferStore;
     private final SparqlLeaseManager leaseManager;
@@ -43,7 +47,10 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
                                       String leaseOwner) {
         this.transferStore = Objects.requireNonNull(transferStore);
         this.leaseManager = Objects.requireNonNull(leaseManager);
-        this.mapper = Objects.requireNonNull(typeManager).getMapper();
+        // FN-20: write and read the JSON with the fields EDC hides from the default mapper,
+        // in this store and in the generic reads of the lease store it wraps.
+        this.mapper = TransferProcessJsonMixin.mapper(Objects.requireNonNull(typeManager));
+        transferStore.useJsonMapper(mapper);
         this.clock = Objects.requireNonNull(clock);
         this.leaseGraphIri = Objects.requireNonNull(leaseGraphIri);
         this.leaseBaseIri = Objects.requireNonNull(leaseBaseIri);
@@ -151,9 +158,18 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
         return (leaseOwner != null && !leaseOwner.isBlank()) ? leaseOwner : "edc-runtime";
     }
 
-    /** Index fields the lease query filters on: EDC passes type and pending to nextNotLeased (FN-8). */
+    /**
+     * Index fields on the meta-subject: type and pending, which EDC passes to nextNotLeased (FN-8),
+     * and the correlation id, which findForCorrelationId looks up (FN-13).
+     */
     private static Map<String, String> indexFields(TransferProcess entity) {
-        return Map.of("type", entity.getType().name(), "pending", String.valueOf(entity.isPending()));
+        var fields = new HashMap<String, String>();
+        fields.put("type", entity.getType().name());
+        fields.put("pending", String.valueOf(entity.isPending()));
+        if (entity.getCorrelationId() != null && !entity.getCorrelationId().isBlank()) {
+            fields.put(CORRELATION_ID, entity.getCorrelationId());
+        }
+        return fields;
     }
 
     private static int[] extractStates(Criterion... criteria) {
@@ -187,14 +203,13 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
             return null;
         }
 
-        // This requires that you store edc:correlationId on each TransferProcess subject.
-        // If you aren’t storing it yet, see the note below.
+        // FN-13: save indexes edc:correlationId on the meta-subject, next to the JSON.
         var query =
                 "PREFIX edc: <https://w3id.org/edc/v0.0.1/ns/>\n" +
                         "SELECT ?j WHERE {\n" +
                         "  GRAPH <" + transferStore.graphIri() + "> {\n" +
-                        "    ?s edc:correlationId \"" + escape(correlationId) + "\" ;\n" +
-                        "       edc:json ?j .\n" +
+                        "    ?s edc:" + CORRELATION_ID + " \"" + transferStore.escapeLiteral(correlationId) + "\" ;\n" +
+                        "       edc:json11Serialization ?j .\n" +
                         "  }\n" +
                         "}\n" +
                         "LIMIT 1";
@@ -226,35 +241,4 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
         return transferStore.findAll(querySpec, TransferProcess.class);
     }
 
-    // -------------------- helpers --------------------
-
-    private void upsertCorrelation(TransferProcess entity) {
-        // if TransferProcess has correlationId; if not, remove this method and findForCorrelationId will never work.
-        String correlationId;
-        try {
-            correlationId = entity.getCorrelationId();
-        } catch (Exception e) {
-            return;
-        }
-
-        if (correlationId == null || correlationId.isBlank()) {
-            return;
-        }
-
-        var update =
-                "PREFIX edc: <https://w3id.org/edc/v0.0.1/ns/>\n" +
-                        "DELETE { GRAPH <" + transferStore.graphIri() + "> { <" + entity.getId() + "> edc:correlationId ?old } }\n" +
-                        "INSERT { GRAPH <" + transferStore.graphIri() + "> { <" + entity.getId() + "> edc:correlationId \"" + escape(correlationId) + "\" } }\n" +
-                        "WHERE  { OPTIONAL { GRAPH <" + transferStore.graphIri() + "> { <" + entity.getId() + "> edc:correlationId ?old } } }";
-
-        // we reuse the lease-store’s SPARQL client wrapper
-        transferStore.selectSingleLiteral("SELECT (\"ok\" AS ?j) WHERE {}", "j"); // no-op to ensure class initialized (optional)
-        // better: expose sparqlUpdate in SparqlStoreLease too; if you prefer, I’ll give that patch.
-        // For now: easiest is to add `public void update(String q)` wrapper (see below).
-        transferStore.sparqlUpdate(update);
-    }
-
-    private static String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
 }

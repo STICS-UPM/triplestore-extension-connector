@@ -1,5 +1,6 @@
 package org.eclipse.edc.extension.common.store;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
 import org.eclipse.edc.connector.controlplane.query.asset.AssetPropertyLookup;
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
@@ -27,6 +28,9 @@ public abstract class AbstractSparqlStore<T> {
     protected final String baseNsIri;
     protected final Monitor monitor;
     protected final QueryBuilder queryBuilder;
+
+    /** Mapper for the entity JSON when the store needs its own (FN-20); null = the TypeManager's. */
+    private ObjectMapper jsonMapper;
 
     /**
      * Turns query criteria into predicates (FN-2). The same registry the runtime provides:
@@ -60,18 +64,33 @@ public abstract class AbstractSparqlStore<T> {
 
     /** Methods: From <T> to JsonLD1.1 **/
 
+    /**
+     * Writes and reads the entity JSON with this mapper instead of the TypeManager's. Used by the
+     * transfer process store, whose entity hides fields from the default mapper (FN-20).
+     */
+    public void useJsonMapper(ObjectMapper mapper) {
+        this.jsonMapper = Objects.requireNonNull(mapper);
+    }
+
     protected String toJson(T object){
         String json;
         try {
-            json = typeManager.writeValueAsString(object);
+            json = jsonMapper != null ? jsonMapper.writeValueAsString(object) : typeManager.writeValueAsString(object);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize PolicyDefinition to JSON", e);
+            throw new RuntimeException("Failed to serialize " + object.getClass().getSimpleName() + " to JSON", e);
         }
         return escapeStringForQuery(json);
     }
 
     protected T fromJson(String json, Class<T> clazz){
-        return typeManager.readValue(json, clazz);
+        if (jsonMapper == null) {
+            return typeManager.readValue(json, clazz);
+        }
+        try {
+            return jsonMapper.readValue(json, clazz);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to read " + clazz.getSimpleName() + " from JSON", e);
+        }
     }
 
     /**
