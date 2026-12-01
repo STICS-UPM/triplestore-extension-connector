@@ -1,14 +1,22 @@
 package org.eclipse.edc.extension.common.store;
 
+import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
+import org.eclipse.edc.connector.controlplane.query.asset.AssetPropertyLookup;
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
 import org.eclipse.edc.extension.common.sparql.SparqlResultsJson;
+import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
 import org.eclipse.edc.spi.monitor.Monitor;
+import org.eclipse.edc.spi.query.Criterion;
+import org.eclipse.edc.spi.query.CriterionOperatorRegistry;
 import org.eclipse.edc.spi.query.QuerySpec;
 import org.eclipse.edc.spi.types.TypeManager;
+import org.eclipse.edc.store.ReflectionBasedQueryResolver;
 
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public abstract class AbstractSparqlStore<T> {
@@ -19,6 +27,16 @@ public abstract class AbstractSparqlStore<T> {
     protected final String baseNsIri;
     protected final Monitor monitor;
     protected final QueryBuilder queryBuilder;
+
+    /**
+     * Turns query criteria into predicates (FN-2). The same registry the runtime provides:
+     * the defaults (RuntimeCoreServicesExtension.java:111, EDC 0.15.1) plus the asset property
+     * lookup that the control plane registers (ControlPlaneDefaultServicesExtension.java:63).
+     */
+    protected static final CriterionOperatorRegistry CRITERION_OPERATORS = criterionOperators();
+
+    /** Criterion names that select an entity by its id, so a query can read just that entity. */
+    private static final Set<String> ID_PROPERTIES = Set.of("id", Asset.PROPERTY_ID);
 
     public AbstractSparqlStore(ISparqlClient sparqlClient, TypeManager typeManager, String namedGraphIri, String baseNsIri, Monitor monitor, StoreEntity storeEntity) {
         this.monitor = monitor;
@@ -165,13 +183,36 @@ public abstract class AbstractSparqlStore<T> {
         return queryResult.contains("true");
     }
 
+    /**
+     * Applies the whole query spec (filter, sort, offset, limit) in Java, as EDC's in-memory stores
+     * do (FN-2): the entities are stored only as JSON literals, so SPARQL cannot filter on their
+     * properties. A filter with "id = X" reads only that entity; any other filter reads every entity
+     * of the graph.
+     */
     protected Stream<T> internalFindAll(QuerySpec querySpecification, Class<T> clazz){
-        Integer limit = querySpecification != null && querySpecification.getLimit() > 0 ? querySpecification.getLimit() : null;
-        Integer offset = querySpecification != null && querySpecification.getOffset() > 0 ? querySpecification.getOffset() : null;
-//TO_DO: Add filtering by criteria, ordering, etc. (see QuerySpec)
-        monitor.info("AbstractSparqlStore (internalFindAll): query graph <"+this.namedGraphIri+"> ");
-        String query = queryBuilder.findAllJsonLd(this.namedGraphIri, offset, limit);
-        monitor.info("AbstractSparqlStore (internalFindAll) query: " + query);
+        var spec = querySpecification != null ? querySpecification : QuerySpec.none();
+        return applyQuery(candidates(spec, clazz), spec, clazz);
+    }
+
+    /** Filters, sorts and pages the candidates; stores with their own rules (assets) override it. */
+    protected Stream<T> applyQuery(Stream<T> candidates, QuerySpec spec, Class<T> clazz) {
+        return new ReflectionBasedQueryResolver<>(clazz, CRITERION_OPERATORS).query(candidates, spec);
+    }
+
+    private Stream<T> candidates(QuerySpec spec, Class<T> clazz) {
+        var id = idCriterion(spec);
+        if (id.isPresent()) {
+            T entity;
+            try {
+                entity = internalFindById(id.get(), clazz);
+            } catch (RuntimeException e) {
+                // An id that cannot be an entity id (isValidURI rejects it) matches nothing.
+                return Stream.empty();
+            }
+            return Stream.ofNullable(entity);
+        }
+        monitor.debug("AbstractSparqlStore (internalFindAll): query graph <"+this.namedGraphIri+">");
+        String query = queryBuilder.findAllJsonLd(this.namedGraphIri, null, null);
         String jsonResults = sparqlClient.sparqlSelect(query);
 
         return SparqlResultsJson.allBindingValues(jsonResults, "json")
@@ -180,9 +221,25 @@ public abstract class AbstractSparqlStore<T> {
                     try {
                         return fromJson(entityJsonSerialization, clazz);
                     } catch (Exception e) {
-                        throw new RuntimeException("Failed to deserialize PolicyDefinition JSON from triplestore", e);
+                        throw new RuntimeException("Failed to deserialize "+clazz.getSimpleName()+" JSON from triplestore", e);
                     }
                 });
+    }
+
+    private static Optional<String> idCriterion(QuerySpec spec) {
+        return spec.getFilterExpression().stream()
+                .filter(c -> "=".equals(c.getOperator()))
+                .filter(c -> ID_PROPERTIES.contains(String.valueOf(c.getOperandLeft())))
+                .map(Criterion::getOperandRight)
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .findFirst();
+    }
+
+    private static CriterionOperatorRegistry criterionOperators() {
+        var registry = CriterionOperatorRegistryImpl.ofDefaults();
+        registry.registerPropertyLookup(new AssetPropertyLookup());
+        return registry;
     }
 
 

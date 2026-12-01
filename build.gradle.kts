@@ -53,6 +53,8 @@ dependencies {
     implementation("org.eclipse.edc:control-plane-spi")
     implementation("org.eclipse.edc:policy-model")
     implementation("org.eclipse.edc:contract-spi") // For agreements
+    implementation("org.eclipse.edc:query-lib") // FN-2/FN-3: criteria evaluation
+    implementation("org.eclipse.edc:store-lib") // FN-2: ReflectionBasedQueryResolver, FieldComparator
     implementation("io.github.andreacimminoarriaga:sparql-streamline:1.1.9")
 
     // Participant Contexts
