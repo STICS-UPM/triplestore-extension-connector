@@ -68,7 +68,7 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
             );
 
             // SQL stores typically break lease after persisting processed state
-            leaseManager.breakLease(leaseGraphIri, entity.getId(), null);
+            leaseManager.breakLease(leaseGraphIri, transferStore.entityIri(entity.getId()), null);
             return StoreResult.success();
         } catch (Exception e) {
             //throw new RuntimeException("Failed saving TransferProcess: " + e.getMessage(), e);
@@ -91,14 +91,14 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
             return notFound("TransferProcess not found: " + id);
         }
 
-        var ok = leaseManager.acquireForEntity(leaseGraphIri, id, leaseOwner(), leaseDuration);
+        var ok = leaseManager.acquireForEntity(leaseGraphIri, transferStore.entityIri(id), leaseOwner(), leaseDuration);
         if (!ok) {
             return generalError("Entity is currently leased: " + id);
         }
 
         var entity = findById(id);
         if (entity == null) {
-            leaseManager.breakLease(leaseGraphIri, id, null);
+            leaseManager.breakLease(leaseGraphIri, transferStore.entityIri(id), null);
             return notFound("TransferProcess not found: " + id);
         }
 
@@ -142,7 +142,7 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
     // If your SPI has releaseLease(entityId), keep this.
     public void releaseLease(String entityId) {
         if (entityId != null && !entityId.isBlank()) {
-            leaseManager.breakLease(leaseGraphIri, entityId, null);
+            leaseManager.breakLease(leaseGraphIri, transferStore.entityIri(entityId), null);
         }
     }
 
@@ -217,7 +217,7 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
             return StoreResult.notFound("TransferProcess id must not be null or blank");
         }
         transferStore.deleteByIdInternal(processId);
-        leaseManager.breakLease(leaseGraphIri, processId, null);
+        leaseManager.breakLease(leaseGraphIri, transferStore.entityIri(processId), null);
         return StoreResult.success();
     }
 

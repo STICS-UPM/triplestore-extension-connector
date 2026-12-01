@@ -88,7 +88,7 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
             negotiationStore.deleteByIdInternal(negotiationId);
 
             // best effort: remove any lease data on the negotiation subject
-            leaseManager.breakLease(leaseGraphIri, negotiationId, null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(negotiationId), null);
 
             return success();
         } catch (Exception e) {
@@ -158,14 +158,14 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
         }
 
         // Acquire lease for a single entity.
-        var ok = leaseManager.acquireForEntity(leaseGraphIri, id, leaseOwner(), leaseDuration);
+        var ok = leaseManager.acquireForEntity(leaseGraphIri, negotiationStore.entityIri(id), leaseOwner(), leaseDuration);
         if (!ok) {
             return generalError("Entity is currently leased: " + id);
         }
 
         var entity = findById(id);
         if (entity == null) {
-            leaseManager.breakLease(leaseGraphIri, id, null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(id), null);
             return notFound("ContractNegotiation not found: " + id);
         }
         return success(entity);
@@ -201,7 +201,7 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
             }
 
             // Release lease after save/update (same semantic the SQL stores follow after processing a work item)
-            leaseManager.breakLease(leaseGraphIri, entity.getId(), null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(entity.getId()), null);
             return StoreResult.success();
         } catch (Exception e) {
             //throw new RuntimeException(, e);
