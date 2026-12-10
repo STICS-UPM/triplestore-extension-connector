@@ -184,7 +184,8 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                     entity.getState(),
                     entity.getStateTimestamp(),
                     "",
-                    indexFields(entity)
+                    indexFields(entity),
+                    entity
             );
 
             // Persist agreement if present (stored by agreement id)
@@ -196,7 +197,9 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                         agreementJson,
                         0,
                         entity.getStateTimestamp(),
-                        ""
+                        "",
+                        Map.of(),
+                        agreement
                 );
             }
 

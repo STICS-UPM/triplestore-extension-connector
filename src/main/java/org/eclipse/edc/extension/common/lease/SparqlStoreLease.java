@@ -64,6 +64,16 @@ public class SparqlStoreLease<T> extends AbstractSparqlStore<T> {
      */
     public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId,
                                     Map<String, String> indexFields) {
+        internalUpsertLease(entityId, json, state, stateTimestamp, participantContextId, indexFields, null);
+    }
+
+    /**
+     * As above; with RDF on (D92) the entity is also written as triples in the same request.
+     *
+     * @param entity the entity the JSON was written from; null writes the JSON only
+     */
+    public void internalUpsertLease(String entityId, String json, int state, long stateTimestamp, String participantContextId,
+                                    Map<String, String> indexFields, T entity) {
         var escapedFields = new LinkedHashMap<String, String>();
         indexFields.forEach((name, value) -> escapedFields.put(name, sparqlString(value)));
         var entitySubject = ensureIsIRI(entityId);// TODO: write code to ensure this is a valid IRI
@@ -71,7 +81,8 @@ public class SparqlStoreLease<T> extends AbstractSparqlStore<T> {
         String participantContext = sparqlString((Optional.ofNullable(participantContextId).orElse("")));
         var jsonEscaped = sparqlString(json);
 
-        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, jsonEscaped, escapedFields);
+        var query = this.queryBuilderLease.updateEntityLease(this.namedGraphIri, entitySubject, stateValue, String.valueOf(stateTimestamp), participantContext, jsonEscaped, escapedFields)
+                + (entity != null ? rdfWrite(entity, entitySubject) : "");
         this.monitor.info("AbstractSparqlStoreLease (internalUpsertLease): "+query);
         this.sparqlClient.sparqlUpdate(query);
     }

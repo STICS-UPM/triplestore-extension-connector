@@ -1,6 +1,7 @@
 package org.eclipse.edc.extension.contract.definition;
 
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.contract.spi.offer.store.ContractDefinitionStore;
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
 import org.eclipse.edc.extension.common.sparql.StreamlineClientBuilder;
@@ -41,6 +42,10 @@ public class SparqlContractDefinitionStoreExtension implements ServiceExtension 
         monitor.info("Using SPARQL ContractDefinition (graph=" + graphIri + ")");
         monitor.info("Using SPARQL ContractDefinition (uri=" + assetBaseIri + ")");
 
-        context.registerService(ContractDefinitionStore.class, new SparqlContractDefinitionStore(sparql, typeManager, graphIri, assetBaseIri, monitor));
+        var store = new SparqlContractDefinitionStore(sparql, typeManager, graphIri, assetBaseIri, monitor);
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.contractDefinitions(store, typeManager);
+        }
+        context.registerService(ContractDefinitionStore.class, store);
     }
 }

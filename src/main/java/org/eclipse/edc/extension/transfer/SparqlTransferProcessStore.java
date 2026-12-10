@@ -71,7 +71,8 @@ public class SparqlTransferProcessStore implements TransferProcessStore {
                     entity.getState(),
                     entity.getStateTimestamp(),
                     "",
-                    indexFields(entity)
+                    indexFields(entity),
+                    entity
             );
 
             // SQL stores typically break lease after persisting processed state

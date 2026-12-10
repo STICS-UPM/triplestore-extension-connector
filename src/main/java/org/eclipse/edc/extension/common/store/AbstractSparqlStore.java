@@ -3,6 +3,7 @@ package org.eclipse.edc.extension.common.store;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.edc.connector.controlplane.asset.spi.domain.Asset;
 import org.eclipse.edc.connector.controlplane.query.asset.AssetPropertyLookup;
+import org.eclipse.edc.extension.common.rdf.RdfProjection;
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
 import org.eclipse.edc.extension.common.sparql.SparqlResultsJson;
 import org.eclipse.edc.query.CriterionOperatorRegistryImpl;
@@ -15,9 +16,13 @@ import org.eclipse.edc.store.ReflectionBasedQueryResolver;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 public abstract class AbstractSparqlStore<T> {
@@ -31,6 +36,15 @@ public abstract class AbstractSparqlStore<T> {
 
     /** Mapper for the entity JSON when the store needs its own (FN-20); null = the TypeManager's. */
     private ObjectMapper jsonMapper;
+
+    /**
+     * D92: when set, every write also stores the entity as RDF triples in its own named graph
+     * (the meta-subject IRI), and listings whose criteria are all in {@link #pushDown} run in
+     * SPARQL with their offset and limit. Null: the JSON literal only, as in the measured layout.
+     */
+    private RdfProjection<T> rdf;
+    private Function<T, List<String>> rdfLinks = e -> List.of();
+    private final Map<String, Function<String, String>> pushDown = new HashMap<>();
 
     /**
      * Turns query criteria into predicates (FN-2). The same registry the runtime provides:
@@ -61,6 +75,51 @@ public abstract class AbstractSparqlStore<T> {
         return baseNsIri;
    }
 
+
+    /**
+     * D92: also write each entity as RDF triples. {@code links} adds triples the JSON-LD of the
+     * entity does not contain (e.g. the negotiation's link to its agreement subject).
+     */
+    public void useRdf(RdfProjection<T> projection, Function<T, List<String>> links) {
+        this.rdf = Objects.requireNonNull(projection);
+        this.rdfLinks = Objects.requireNonNull(links);
+    }
+
+    /**
+     * D92: a criterion "operandLeft = value" that SPARQL can evaluate on the entity triples.
+     * {@code pattern} returns a group graph pattern for the escaped value, in which ?g is the
+     * entity's graph and ?e its subject.
+     */
+    public void pushDown(String operandLeft, Function<String, String> pattern) {
+        pushDown.put(operandLeft, pattern);
+    }
+
+    public boolean rdfEnabled() {
+        return rdf != null;
+    }
+
+    /** IRI of the entity's subject (its edc:unfoldedArtefact). */
+    public String subjectIri(String entityId) {
+        return isValidURI(entityId);
+    }
+
+    /**
+     * SPARQL update operations that replace the entity's RDF graph, to append (with ";") to the
+     * update that writes its meta-subject, so both run in one request and one transaction.
+     */
+    protected String rdfWrite(T instance, String entityIri) {
+        if (rdf == null) {
+            return "";
+        }
+        var graph = QueryBuilder.metaSubject(namedGraphIri, entityIri);
+        var nt = rdf.toNTriples(instance, entityIri, id -> RdfProjection.EDC_NS + "id/" + id, rdfLinks.apply(instance));
+        return " ;\nDROP SILENT GRAPH <" + graph + "> ;\nINSERT DATA { GRAPH <" + graph + "> {\n" + nt + "} }\n";
+    }
+
+    /** SPARQL update operation that removes the entity's RDF graph, to append with ";". */
+    protected String rdfDelete(String entityIri) {
+        return rdf == null ? "" : " ;\nDROP SILENT GRAPH <" + QueryBuilder.metaSubject(namedGraphIri, entityIri) + ">\n";
+    }
 
     /** Methods: From <T> to JsonLD1.1 **/
 
@@ -170,7 +229,7 @@ public abstract class AbstractSparqlStore<T> {
         String rawJsonLd11 = toJson(instance);
         monitor.info("AbstractSparqlStore (internalUpsert): update graph <"+this.namedGraphIri+"> subject : <"+entityIri+">");
         // TODO: INSERT VALIDATION HERE
-        String query = queryBuilder.buildUpdateQuery(namedGraphIri, entityIri, rawJsonLd11);
+        String query = queryBuilder.buildUpdateQuery(namedGraphIri, entityIri, rawJsonLd11) + rdfWrite(instance, entityIri);
         monitor.info("SparqlStore (internalUpsert:"+queryBuilder.getStoreEntity()+"): " + query);
         sparqlClient.sparqlUpdate(query);
     }
@@ -210,7 +269,34 @@ public abstract class AbstractSparqlStore<T> {
      */
     protected Stream<T> internalFindAll(QuerySpec querySpecification, Class<T> clazz){
         var spec = querySpecification != null ? querySpecification : QuerySpec.none();
+        var pushed = pushedQuery(spec);
+        if (pushed != null) {
+            return SparqlResultsJson.allBindingValues(sparqlClient.sparqlSelect(pushed), "json").stream()
+                    .map(json -> fromJson(json, clazz));
+        }
         return applyQuery(candidates(spec, clazz), spec, clazz);
+    }
+
+    /**
+     * D92: the whole query spec as one SPARQL query, or null when it cannot be: RDF off, a sort
+     * field, a lookup by id (already a single read), or a criterion not in {@link #pushDown}.
+     * Without a sort field the order is the triplestore's, as a SQL query without ORDER BY.
+     */
+    private String pushedQuery(QuerySpec spec) {
+        if (rdf == null || spec.getSortField() != null || idCriterion(spec).isPresent()) {
+            return null;
+        }
+        var where = new StringBuilder();
+        for (var c : spec.getFilterExpression()) {
+            var pattern = pushDown.get(String.valueOf(c.getOperandLeft()));
+            if (pattern == null || !"=".equals(c.getOperator()) || !(c.getOperandRight() instanceof String value)) {
+                return null;
+            }
+            where.append(pattern.apply(escapeStringForQuery(value))).append('\n');
+        }
+        return "PREFIX edc: <" + RdfProjection.EDC_NS + ">\nSELECT ?json WHERE {\n" + where
+                + "  GRAPH <" + namedGraphIri + "> { ?g edc:json11Serialization ?json ; edc:unfoldedArtefact ?e . }\n"
+                + "} OFFSET " + spec.getOffset() + " LIMIT " + spec.getLimit();
     }
 
     /** Filters, sorts and pages the candidates; stores with their own rules (assets) override it. */
@@ -267,7 +353,7 @@ public abstract class AbstractSparqlStore<T> {
         String entityIri = isValidURI(entityId);
         monitor.info("AbstractSparqlStore (internalDelete): query graph <"+this.namedGraphIri+"> subject : <"+entityIri+">");
 
-        var update = queryBuilder.deleteById(namedGraphIri, entityIri);
+        var update = queryBuilder.deleteById(namedGraphIri, entityIri) + rdfDelete(entityIri);
         monitor.info("QUERY (delete): " + update);
 
         sparqlClient.sparqlUpdate(update);

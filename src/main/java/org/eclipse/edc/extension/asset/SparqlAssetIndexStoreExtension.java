@@ -1,6 +1,7 @@
 package org.eclipse.edc.extension.asset;
 
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.asset.spi.index.AssetIndex;
 import org.eclipse.edc.connector.controlplane.asset.spi.index.DataAddressResolver;
 import org.eclipse.edc.extension.common.sparql.StreamlineClientBuilder;
@@ -43,6 +44,9 @@ public class SparqlAssetIndexStoreExtension implements ServiceExtension {
         monitor.info("Using SPARQL AssetIndex (uri=" + assetBaseIri + ")");
 
         var store = new SparqlAssetIndexStore(sparql, typeManager, graphIri, assetBaseIri, monitor);
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.plain(store, typeManager);
+        }
         context.registerService(AssetIndex.class, store);
         context.registerService(DataAddressResolver.class, store);
     }
