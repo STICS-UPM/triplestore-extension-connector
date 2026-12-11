@@ -67,3 +67,41 @@ configuration, and participant identity resolution
   Every other query keeps the Java evaluation.
 - Without a sort field, results come in the triplestore's order, as an SQL query without
   `ORDER BY`.
+
+## Configuration
+Required: `edc.triplestore.sparql.query.endpoint`, `edc.triplestore.sparql.update.endpoint`.
+
+| Setting | Default |
+|---|---|
+| `edc.triplestore.auth.username`, `edc.triplestore.auth.password` | none (no HTTP authentication) |
+| `edc.triplestore.rdf.enabled` | `false` (JSON layout) |
+| `edc.triplestore.lease.owner` | `edc-runtime` |
+| `edc.triplestore.lease.duration` (ISO-8601) | `PT60S` |
+| `edc.triplestore.lease.base.iri` | `urn:edc:ns:lease:` (negotiations), `urn:edc:lease:` (transfers) |
+
+Named graph (`<prefix>.index.graph.iri`) and entity base IRI (`<prefix>.graph.base.iri`) per store:
+
+| Store | Prefix | Default graph | Default base IRI |
+|---|---|---|---|
+| Assets | `edc.triplestore.assets` | `urn:edc:index:assets` | `urn:edc:asset:` |
+| Policy definitions | `edc.triplestore.policy` | `urn:edc:graph:policies` | `urn:edc:policy:` |
+| Contract definitions | `edc.triplestore.contractdefinitions` | `urn:edc:graph:contractdefinitions` | `urn:edc:contractdefinition:` |
+| Contract negotiations | `edc.triplestore.contract.negotiation` | `urn:edc:graph:contractnegotiations` | `urn:edc:contractnegotiation:` |
+| Contract agreements | `edc.triplestore.contract.agreement` | `urn:edc:graph:contractagreements` | `urn:edc:ns:contractagreement:` |
+| Transfer processes | `edc.triplestore.transfer` | `urn:edc:graph:transferprocesses` | `urn:edc:transferprocess:` |
+
+The other stores (EDR cache and entry index, data plane instances, participant contexts and
+identity) follow the same pattern; see their `*Extension.java` for the exact keys and defaults.
+
+## Versions
+- `v0.1.0`: JSON layout, the version measured as Triplestore in the benchmark
+  ([STICS-UPM/edc-persistence-experiments](https://github.com/STICS-UPM/edc-persistence-experiments)).
+- `v0.2.0`: adds the RDF layout (`edc.triplestore.rdf.enabled`), the version measured as
+  Triplestore (RDF).
+- `v0.2.1`: the contract definition store reads its base IRI from
+  `edc.triplestore.contractdefinitions.graph.base.iri` (it used the assets key) and its default
+  graph is `urn:edc:graph:contractdefinitions`. Contract definitions stored with an earlier
+  default graph are not seen after upgrading unless
+  `edc.triplestore.contractdefinitions.index.graph.iri` is set to that graph. The benchmark
+  sets this graph explicitly, so its results are unchanged; v0.2.1 passes the benchmark's
+  41-step functional check.
