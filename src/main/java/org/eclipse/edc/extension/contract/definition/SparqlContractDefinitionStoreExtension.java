@@ -23,8 +23,8 @@ public class SparqlContractDefinitionStoreExtension implements ServiceExtension 
     private TypeManager typeManager;
 
     private final static String CONTRACT_INDEX_GRAPH = "edc.triplestore.contractdefinitions.index.graph.iri";
-    private final static String CONTRACT_BASE_GRAPH = "edc.triplestore.assets.graph.base.iri";
-    private final static String CONTRACT_DEFAULT_INDEX_GRAPH = "edc.triplestore.contractdefinitions.graph.base.iri";
+    private final static String CONTRACT_BASE_GRAPH = "edc.triplestore.contractdefinitions.graph.base.iri";
+    private final static String CONTRACT_DEFAULT_INDEX_GRAPH = "urn:edc:graph:contractdefinitions";
     private final static String CONTRACT_DEFAULT_BASE_GRAPH = "urn:edc:contractdefinition:";
 
 
