@@ -43,3 +43,27 @@ can join negotiations with the terms of their agreements.
 
 The stores use the entity triples in query patterns only; entities are always read back
 from the JSON literal. Triples changed outside the connector are therefore not seen by it.
+
+## Stores
+TriplEDC registers SPARQL-based stores for: assets, policy definitions, contract
+definitions, contract negotiations and agreements, transfer processes, endpoint data
+reference cache and entry index, data plane instances, participant contexts and their
+configuration, and participant identity resolution
+(`src/main/resources/META-INF/services`).
+
+## Queries
+- Read by identifier: one `SELECT` of the JSON literal of a meta-subject, in both layouts.
+- Create and update: an `ASK` for the meta-subject, then one SPARQL Update.
+- Other queries, JSON layout: every JSON literal of the type's graph is read, deserialized,
+  and filtered, sorted and paged in Java with EDC's `ReflectionBasedQueryResolver`.
+- Other queries, RDF layout (`edc.triplestore.rdf.enabled=true`; off by default): a query
+  becomes one SPARQL `SELECT` with `OFFSET` and `LIMIT` when it has no sort field and each
+  of its criteria is an equality on one of these fields:
+  - contract definitions: `accessPolicyId`, `contractPolicyId` (EDC checks them before
+    deleting a policy definition);
+  - contract negotiations: `contractAgreement.assetId` (checked before deleting an asset)
+    and `contractAgreement.id` (lookup of an agreement's negotiation).
+  A query without criteria (plain paging) only reads the meta-subjects of the type's graph.
+  Every other query keeps the Java evaluation.
+- Without a sort field, results come in the triplestore's order, as an SQL query without
+  `ORDER BY`.
