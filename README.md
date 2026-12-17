@@ -105,3 +105,6 @@ identity) follow the same pattern; see their `*Extension.java` for the exact key
   `edc.triplestore.contractdefinitions.index.graph.iri` is set to that graph. The benchmark
   sets this graph explicitly, so its results are unchanged; v0.2.1 passes the benchmark's
   41-step functional check.
+- `v0.2.2`: same code as v0.2.1, with Zenodo and citation metadata.
+- `v0.2.3`: same code as v0.2.1; the citation metadata list the four authors. This is the version
+  archived on Zenodo (DOI [10.5281/zenodo.25341509](https://doi.org/10.5281/zenodo.25341509)).
