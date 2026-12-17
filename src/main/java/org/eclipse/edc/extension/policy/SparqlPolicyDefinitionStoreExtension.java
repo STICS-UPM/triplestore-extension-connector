@@ -1,6 +1,7 @@
 package org.eclipse.edc.extension.policy;
 
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.policy.spi.store.PolicyDefinitionStore;
 import org.eclipse.edc.extension.common.sparql.StreamlineClientBuilder;
 import org.eclipse.edc.extension.common.store.Vocabullary;
@@ -46,6 +47,9 @@ public class SparqlPolicyDefinitionStoreExtension implements ServiceExtension {
                 policyBaseIri,
                 monitor
         );
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.plain(store, typeManager);
+        }
 
         context.registerService(PolicyDefinitionStore.class, store);
     }

@@ -1,5 +1,6 @@
 package org.eclipse.edc.extension.contract.negotiation;
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.contract.spi.negotiation.store.ContractNegotiationStore;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.agreement.ContractAgreement;
 import org.eclipse.edc.connector.controlplane.contract.spi.types.negotiation.ContractNegotiation;
@@ -100,6 +101,10 @@ public class SparqlContractNegotiationStoreExtension implements ServiceExtension
                 monitor,
                 StoreEntity.CONTRACT_AGREEMENT
         );
+
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.negotiations(negotiationStore, agreementStore, typeManager);
+        }
 
         // Final store
         var store = new SparqlContractNegotiationStore(

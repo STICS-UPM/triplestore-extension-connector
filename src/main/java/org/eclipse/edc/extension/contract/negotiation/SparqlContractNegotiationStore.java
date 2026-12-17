@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -87,7 +88,7 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
             negotiationStore.deleteByIdInternal(negotiationId);
 
             // best effort: remove any lease data on the negotiation subject
-            leaseManager.breakLease(leaseGraphIri, negotiationId, null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(negotiationId), null);
 
             return success();
         } catch (Exception e) {
@@ -120,10 +121,12 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
 
         // Acquire leases per state; token-based leasing in SparqlLeaseManager.
         var leasedIds = Stream.<String>empty();
+        var matchFields = SparqlLeaseManager.indexedCriteria(criteria);
         for (var s : states) {
             var idsForState = leaseManager.acquireByState(
                     leaseGraphIri,
-                    stateIri(s),  // IMPORTANT: acquireByState expects the state as a STRING literal
+                    String.valueOf(s),  // stored as edc:state "N" (FN-8)
+                    matchFields,
                     max,
                     leaseOwner(),
                     leaseDuration
@@ -139,8 +142,9 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                 .toList();
     }
 
-    private String stateIri(int state) {
-        return "https://w3id.org/edc/state/" + state;
+    /** Index fields the lease query filters on: EDC passes type and pending to nextNotLeased (FN-8). */
+    private static Map<String, String> indexFields(ContractNegotiation entity) {
+        return Map.of("type", entity.getType().name(), "pending", String.valueOf(entity.isPending()));
     }
 
     @Override
@@ -154,14 +158,14 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
         }
 
         // Acquire lease for a single entity.
-        var ok = leaseManager.acquireForEntity(leaseGraphIri, id, leaseOwner(), leaseDuration);
+        var ok = leaseManager.acquireForEntity(leaseGraphIri, negotiationStore.entityIri(id), leaseOwner(), leaseDuration);
         if (!ok) {
             return generalError("Entity is currently leased: " + id);
         }
 
         var entity = findById(id);
         if (entity == null) {
-            leaseManager.breakLease(leaseGraphIri, id, null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(id), null);
             return notFound("ContractNegotiation not found: " + id);
         }
         return success(entity);
@@ -179,7 +183,9 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                     json,
                     entity.getState(),
                     entity.getStateTimestamp(),
-                    ""
+                    "",
+                    indexFields(entity),
+                    entity
             );
 
             // Persist agreement if present (stored by agreement id)
@@ -191,12 +197,14 @@ public class SparqlContractNegotiationStore implements ContractNegotiationStore 
                         agreementJson,
                         0,
                         entity.getStateTimestamp(),
-                        ""
+                        "",
+                        Map.of(),
+                        agreement
                 );
             }
 
             // Release lease after save/update (same semantic the SQL stores follow after processing a work item)
-            leaseManager.breakLease(leaseGraphIri, entity.getId(), null);
+            leaseManager.breakLease(leaseGraphIri, negotiationStore.entityIri(entity.getId()), null);
             return StoreResult.success();
         } catch (Exception e) {
             //throw new RuntimeException(, e);

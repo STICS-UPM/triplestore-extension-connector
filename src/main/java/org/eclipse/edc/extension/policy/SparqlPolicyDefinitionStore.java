@@ -71,7 +71,10 @@ public class SparqlPolicyDefinitionStore extends AbstractSparqlStore<PolicyDefin
         if (Strings.isNullOrEmpty(id))
             return StoreResult.generalError(POLICY_ID_NULL_OR_BLANK);
 
-        if (!internalAskIfExistsById(id))
+        // FN-4: return the deleted entity, as the SQL store does (SqlPolicyDefinitionStore, EDC 0.15.1);
+        // the service hands it to the deletion listeners, which fail on null.
+        var existing = internalFindById(id, PolicyDefinition.class);
+        if (existing == null)
             return StoreResult.notFound(PolicyDefinitionStore.POLICY_NOT_FOUND.formatted(id));
 
         try {
@@ -80,7 +83,7 @@ public class SparqlPolicyDefinitionStore extends AbstractSparqlStore<PolicyDefin
             throw new EdcPersistenceException("Error deleting policy %s".formatted(id), e);
         }
 
-        return StoreResult.success();
+        return StoreResult.success(existing);
     }
 
     public PolicyDefinition findById(String elementId) {

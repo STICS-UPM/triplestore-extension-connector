@@ -1,6 +1,7 @@
 package org.eclipse.edc.extension.contract.definition;
 
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.contract.spi.offer.store.ContractDefinitionStore;
 import org.eclipse.edc.extension.common.sparql.ISparqlClient;
 import org.eclipse.edc.extension.common.sparql.StreamlineClientBuilder;
@@ -22,8 +23,8 @@ public class SparqlContractDefinitionStoreExtension implements ServiceExtension 
     private TypeManager typeManager;
 
     private final static String CONTRACT_INDEX_GRAPH = "edc.triplestore.contractdefinitions.index.graph.iri";
-    private final static String CONTRACT_BASE_GRAPH = "edc.triplestore.assets.graph.base.iri";
-    private final static String CONTRACT_DEFAULT_INDEX_GRAPH = "edc.triplestore.contractdefinitions.graph.base.iri";
+    private final static String CONTRACT_BASE_GRAPH = "edc.triplestore.contractdefinitions.graph.base.iri";
+    private final static String CONTRACT_DEFAULT_INDEX_GRAPH = "urn:edc:graph:contractdefinitions";
     private final static String CONTRACT_DEFAULT_BASE_GRAPH = "urn:edc:contractdefinition:";
 
 
@@ -41,6 +42,10 @@ public class SparqlContractDefinitionStoreExtension implements ServiceExtension 
         monitor.info("Using SPARQL ContractDefinition (graph=" + graphIri + ")");
         monitor.info("Using SPARQL ContractDefinition (uri=" + assetBaseIri + ")");
 
-        context.registerService(ContractDefinitionStore.class, new SparqlContractDefinitionStore(sparql, typeManager, graphIri, assetBaseIri, monitor));
+        var store = new SparqlContractDefinitionStore(sparql, typeManager, graphIri, assetBaseIri, monitor);
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.contractDefinitions(store, typeManager);
+        }
+        context.registerService(ContractDefinitionStore.class, store);
     }
 }

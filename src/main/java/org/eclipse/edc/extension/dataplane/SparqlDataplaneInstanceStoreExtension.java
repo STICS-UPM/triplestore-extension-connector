@@ -20,6 +20,7 @@ import java.time.Duration;
 public class SparqlDataplaneInstanceStoreExtension implements ServiceExtension {
 
     @Inject private Monitor monitor;
+    @Inject private Clock clock;
 
     private static final String DPI_INDEX_GRAPH = "edc.triplestore.dataplane.instance.index.graph.iri";
     private static final String DPI_BASE_IRI = "edc.triplestore.dataplane.instance.base.iri";
@@ -69,7 +70,8 @@ public class SparqlDataplaneInstanceStoreExtension implements ServiceExtension {
                 baseIri,
                 leaseManager,
                 leaseDuration,
-                leaseOwner
+                leaseOwner,
+                clock
         );
 
         context.registerService(DataPlaneInstanceStore.class, store);

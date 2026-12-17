@@ -1,5 +1,6 @@
 package org.eclipse.edc.extension.transfer;
 
+import org.eclipse.edc.extension.common.rdf.RdfStores;
 import org.eclipse.edc.connector.controlplane.transfer.spi.store.TransferProcessStore;
 import org.eclipse.edc.connector.controlplane.transfer.spi.types.TransferProcess;
 import org.eclipse.edc.extension.common.lease.SparqlLeaseManager;
@@ -68,6 +69,10 @@ public class SparqlTransferProcessStoreExtension implements ServiceExtension {
                 monitor,
                 StoreEntity.TRANSFER_PROCESS   // <-- add this enum value (see note below)
         );
+
+        if (RdfStores.enabled(cfg)) {
+            RdfStores.plain(storeLease, typeManager);
+        }
 
         var store = new SparqlTransferProcessStore(
                 storeLease,
