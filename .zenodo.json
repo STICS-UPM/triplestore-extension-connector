@@ -1,0 +1,12 @@
+{
+  "title": "TriplEDC: A Triplestore Persistence Extension for the Connector of Eclipse Dataspace Components",
+  "upload_type": "software",
+  "description": "<p>TriplEDC is an open-source extension for Eclipse Dataspace Components (EDC) 0.15.1 that allows any triplestore with a SPARQL 1.1 endpoint to persist the connector's entities (assets, policy definitions, contract definitions, contract negotiations, contract agreements and transfer processes), without changes to EDC.</p><p>Its literal-based approach keeps each entity as a JSON-LD 1.1 literal, so that EDC reads it back exactly as written. Its RDF-native approach also stores each entity as RDF triples in a named graph of its own, so that the properties of every entity can be queried with SPARQL and entities of different types joined in one query.</p>",
+  "creators": [
+    {"name": "Martín-Núñez, Lucía", "affiliation": "Universidad Politécnica de Madrid"},
+    {"name": "Cimmino, Andrea", "affiliation": "Universidad Politécnica de Madrid"},
+    {"name": "García-Castro, Raúl", "affiliation": "Universidad Politécnica de Madrid"}
+  ],
+  "license": "Apache-2.0",
+  "keywords": ["Data spaces", "Eclipse Dataspace Components", "EDC connector", "Persistence", "Triplestore", "RDF", "SPARQL", "JSON-LD", "ODRL"]
+}

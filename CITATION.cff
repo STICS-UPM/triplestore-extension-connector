@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use TriplEDC, please cite it as below."
+title: "TriplEDC: A Triplestore Persistence Extension for the Connector of Eclipse Dataspace Components"
+type: software
+authors:
+  - family-names: "Martín-Núñez"
+    given-names: "Lucía"
+    affiliation: "Universidad Politécnica de Madrid"
+  - family-names: "Cimmino"
+    given-names: "Andrea"
+    affiliation: "Universidad Politécnica de Madrid"
+  - family-names: "García-Castro"
+    given-names: "Raúl"
+    affiliation: "Universidad Politécnica de Madrid"
+license: Apache-2.0
+repository-code: "https://github.com/STICS-UPM/triplestore-extension-connector"
+version: "0.2.2"
+date-released: "2026-12-17"
+keywords:
+  - data spaces
+  - Eclipse Dataspace Components
+  - triplestore
+  - RDF
+  - SPARQL
